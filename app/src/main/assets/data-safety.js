@@ -1,0 +1,117 @@
+(() => {
+  const $ = id => document.getElementById(id);
+  const stores = ['days','weeks','months','expenses','settings'];
+
+  const tabs = document.querySelector('.tabs');
+  if (!tabs || document.getElementById('dataSafety')) return;
+
+  const tab = document.createElement('button');
+  tab.className = 'tab';
+  tab.dataset.view = 'dataSafety';
+  tab.textContent = 'Data';
+  tabs.appendChild(tab);
+
+  const view = document.createElement('section');
+  view.id = 'dataSafety';
+  view.className = 'view';
+  view.innerHTML = `
+    <div class="grid">
+      <div class="card blue-edge s6">
+        <div class="panel-head"><div><div class="eyebrow">Data protection</div><h2 class="section-title">Backup Your Dashboard</h2><div class="section-copy">Creates one portable JSON backup containing driving records, goals, expenses, tax settings, historical records and saved receipt images.</div></div><div class="panel-icon">B</div></div>
+        <div class="tax-note">Back up before installing a development update. Normal signed updates should preserve app data automatically, but a backup protects against uninstall, device failure or accidental storage clearing.</div>
+        <button id="exportFullBackup" class="btn primary" style="width:100%;margin-top:14px">CREATE FULL BACKUP</button>
+        <div id="backupMsg" class="sub" style="margin-top:9px"></div>
+      </div>
+      <div class="card green-edge s6">
+        <div class="panel-head"><div><div class="eyebrow">Recovery</div><h2 class="section-title">Restore Backup</h2><div class="section-copy">Restore a backup created by Uber Dashboard onto this device.</div></div><div class="panel-icon">R</div></div>
+        <label>Backup File<input id="restoreBackupFile" type="file" accept="application/json,.json"></label>
+        <label style="margin-top:12px">Restore Mode<select id="restoreMode"><option value="replace">Replace local database with backup</option><option value="merge">Merge backup into local database</option></select></label>
+        <button id="restoreFullBackup" class="btn secondary" style="width:100%;margin-top:14px">RESTORE BACKUP</button>
+        <div id="restoreMsg" class="sub" style="margin-top:9px"></div>
+      </div>
+      <div class="card s12">
+        <div class="panel-head"><div><div class="eyebrow">Storage health</div><h2 class="section-title">Local Database Status</h2><div class="section-copy">Your records remain private to this Android installation unless you explicitly export them.</div></div></div>
+        <div class="stats">
+          <div class="stat"><div class="stat-label">DRIVING DAYS</div><div id="dbDays" class="statv">0</div></div>
+          <div class="stat"><div class="stat-label">EXPENSES</div><div id="dbExpenses" class="statv">0</div></div>
+          <div class="stat"><div class="stat-label">RECEIPT PHOTOS</div><div id="dbReceipts" class="statv">0</div></div>
+          <div class="stat"><div class="stat-label">BACKFILLED DAYS</div><div id="dbBackfilled" class="statv">0</div></div>
+        </div>
+        <div class="tax-note" style="margin-top:14px">Database format: UberDashboard backup schema 1. Future versions will migrate existing data instead of recreating the database.</div>
+      </div>
+    </div>`;
+  document.querySelector('.wrap').appendChild(view);
+
+  tab.onclick = () => {
+    document.querySelectorAll('.tab,.view').forEach(x => x.classList.remove('on'));
+    tab.classList.add('on'); view.classList.add('on'); refreshStatus();
+  };
+
+  function clearStore(name) {
+    return new Promise((ok, no) => {
+      const r = db.transaction(name,'readwrite').objectStore(name).clear();
+      r.onsuccess = () => ok(); r.onerror = () => no(r.error);
+    });
+  }
+
+  async function makePayload() {
+    const data = {};
+    for (const s of stores) data[s] = await all(s);
+    return {
+      product: 'Uber Dashboard',
+      backupSchema: 1,
+      databaseVersion: typeof DBV !== 'undefined' ? DBV : null,
+      exportedAt: new Date().toISOString(),
+      data
+    };
+  }
+
+  async function refreshStatus() {
+    try {
+      const days = await all('days'), expenses = await all('expenses');
+      $('dbDays').textContent = days.length;
+      $('dbExpenses').textContent = expenses.length;
+      $('dbReceipts').textContent = expenses.filter(x => x.receiptPhoto).length;
+      $('dbBackfilled').textContent = days.filter(x => String(x.recordOrigin||'').startsWith('historical_')).length;
+    } catch (_) {}
+  }
+
+  $('exportFullBackup').onclick = async () => {
+    const msg = $('backupMsg');
+    try {
+      const payload = await makePayload();
+      const json = JSON.stringify(payload);
+      if (window.AndroidBackup && typeof window.AndroidBackup.saveBackup === 'function') {
+        window.AndroidBackup.saveBackup(json);
+        msg.textContent = 'Choose where to save the backup file.';
+      } else {
+        const blob = new Blob([json], {type:'application/json'});
+        const url = URL.createObjectURL(blob), a = document.createElement('a');
+        a.href = url; a.download = `UberDashboard_Backup_${new Date().toISOString().slice(0,10)}.json`; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        msg.textContent = 'Backup created.';
+      }
+    } catch (e) { console.error(e); msg.textContent = 'Backup could not be created.'; }
+  };
+
+  $('restoreFullBackup').onclick = async () => {
+    const msg = $('restoreMsg'), file = $('restoreBackupFile').files?.[0];
+    if (!file) { msg.textContent = 'Choose a backup JSON file first.'; return; }
+    try {
+      const payload = JSON.parse(await file.text());
+      if (payload.product !== 'Uber Dashboard' || !payload.data || !payload.backupSchema) {
+        msg.textContent = 'That file is not a recognized Uber Dashboard backup.'; return;
+      }
+      if (!confirm('Restore this backup? Existing records may be replaced depending on the selected mode.')) return;
+      if ($('restoreMode').value === 'replace') for (const s of stores) await clearStore(s);
+      for (const s of stores) {
+        const rows = Array.isArray(payload.data[s]) ? payload.data[s] : [];
+        for (const row of rows) await put(s, row);
+      }
+      msg.textContent = 'Restore complete. Reloading dashboard…';
+      setTimeout(() => location.reload(), 700);
+    } catch (e) { console.error(e); msg.textContent = 'Backup could not be restored. Check the file and try again.'; }
+  };
+
+  refreshStatus();
+})();
