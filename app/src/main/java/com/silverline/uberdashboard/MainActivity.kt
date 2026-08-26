@@ -13,6 +13,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
@@ -25,8 +29,47 @@ class MainActivity : AppCompatActivity() {
         val uris = if (result.resultCode == Activity.RESULT_OK) {
             WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
         } else null
+
         callback.onReceiveValue(uris)
         filePathCallback = null
+
+        uris?.firstOrNull()?.let { uri ->
+            runReceiptOcr(uri)
+        }
+    }
+
+    private fun runReceiptOcr(uri: Uri) {
+        try {
+            val image = InputImage.fromFilePath(this, uri)
+            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            recognizer.process(image)
+                .addOnSuccessListener { result ->
+                    val quoted = JSONObject.quote(result.text)
+                    webView.post {
+                        webView.evaluateJavascript(
+                            "window.receiveReceiptOcr && window.receiveReceiptOcr($quoted);",
+                            null
+                        )
+                    }
+                }
+                .addOnFailureListener { error ->
+                    val message = JSONObject.quote(error.message ?: "Receipt scan failed")
+                    webView.post {
+                        webView.evaluateJavascript(
+                            "window.receiveReceiptOcrError && window.receiveReceiptOcrError($message);",
+                            null
+                        )
+                    }
+                }
+        } catch (error: Exception) {
+            val message = JSONObject.quote(error.message ?: "Receipt scan failed")
+            webView.post {
+                webView.evaluateJavascript(
+                    "window.receiveReceiptOcrError && window.receiveReceiptOcrError($message);",
+                    null
+                )
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -55,10 +98,11 @@ class MainActivity : AppCompatActivity() {
                 this@MainActivity.filePathCallback?.onReceiveValue(null)
                 this@MainActivity.filePathCallback = filePathCallback
                 return try {
-                    val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                        type = "image/*"
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                    }
+                    val intent = fileChooserParams?.createIntent()
+                        ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                            type = "image/*"
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                        }
                     fileChooserLauncher.launch(intent)
                     true
                 } catch (_: Exception) {
