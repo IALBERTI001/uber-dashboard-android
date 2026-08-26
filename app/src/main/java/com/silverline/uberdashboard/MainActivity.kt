@@ -19,7 +19,6 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeParseException
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
@@ -63,10 +62,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun parseReceipt(text: String): ReceiptSuggestions {
         val lines = text.lines().map { it.trim() }.filter { it.isNotBlank() }
-        val merchant = findMerchant(lines)
-        val amount = findTotal(lines)
-        val date = findDate(lines)
-        return ReceiptSuggestions(merchant, amount, date)
+        return ReceiptSuggestions(findMerchant(lines), findTotal(lines), findDate(lines))
     }
 
     private fun findMerchant(lines: List<String>): String? {
@@ -77,7 +73,6 @@ class MainActivity : AppCompatActivity() {
         )
         val phoneRegex = Regex(".*\\d{3}[-.) ]+\\d{3}[- ]+\\d{4}.*")
         val mostlyNumbers = Regex("^[\\d .:/#-]+$")
-
         return lines.take(10).firstOrNull { line ->
             val lower = line.lowercase()
             line.length in 2..60 &&
@@ -91,7 +86,6 @@ class MainActivity : AppCompatActivity() {
     private fun findTotal(lines: List<String>): Double? {
         val moneyRegex = Regex("(?<!\\d)(?:\\$\\s*)?(\\d{1,5}(?:,\\d{3})*\\.\\d{2})(?!\\d)")
         val priorityWords = listOf("grand total", "amount due", "balance due", "total due", "total")
-
         for (keyword in priorityWords) {
             val candidates = lines.filter {
                 val lower = it.lowercase()
@@ -104,7 +98,6 @@ class MainActivity : AppCompatActivity() {
                 if (values.isNotEmpty()) return values.last()
             }
         }
-
         val allValues = lines.flatMap { line ->
             moneyRegex.findAll(line).mapNotNull {
                 it.groupValues[1].replace(",", "").toDoubleOrNull()
@@ -119,30 +112,17 @@ class MainActivity : AppCompatActivity() {
             Regex("\\b(\\d{1,2})[/-](\\d{1,2})[/-](20\\d{2})\\b"),
             Regex("\\b(\\d{1,2})[/-](\\d{1,2})[/-](\\d{2})\\b")
         )
-
         for (line in lines) {
             dateRegexes[0].find(line)?.let { m ->
-                return validDate(
-                    m.groupValues[1].toIntOrNull(),
-                    m.groupValues[2].toIntOrNull(),
-                    m.groupValues[3].toIntOrNull()
-                )
+                return validDate(m.groupValues[1].toIntOrNull(), m.groupValues[2].toIntOrNull(), m.groupValues[3].toIntOrNull())
             }
             dateRegexes[1].find(line)?.let { m ->
-                return validDate(
-                    m.groupValues[3].toIntOrNull(),
-                    m.groupValues[1].toIntOrNull(),
-                    m.groupValues[2].toIntOrNull()
-                )
+                return validDate(m.groupValues[3].toIntOrNull(), m.groupValues[1].toIntOrNull(), m.groupValues[2].toIntOrNull())
             }
             dateRegexes[2].find(line)?.let { m ->
                 val yy = m.groupValues[3].toIntOrNull()
                 val year = yy?.let { if (it >= 70) 1900 + it else 2000 + it }
-                return validDate(
-                    year,
-                    m.groupValues[1].toIntOrNull(),
-                    m.groupValues[2].toIntOrNull()
-                )
+                return validDate(year, m.groupValues[1].toIntOrNull(), m.groupValues[2].toIntOrNull())
             }
         }
         return null
@@ -171,7 +151,6 @@ class MainActivity : AppCompatActivity() {
             if (found.isBlank()) "Receipt scanned. Please enter merchant, date and amount manually."
             else "Receipt scanned locally. Suggested: $found. Please confirm before saving."
         )
-
         val js = """
             (function(){
               var vendor=document.getElementById('expVendor');
@@ -185,7 +164,6 @@ class MainActivity : AppCompatActivity() {
               if(msg) msg.textContent=$message;
             })();
         """.trimIndent()
-
         webView.post { webView.evaluateJavascript(js, null) }
     }
 
@@ -214,6 +192,14 @@ class MainActivity : AppCompatActivity() {
                 view: WebView,
                 request: android.webkit.WebResourceRequest
             ) = assetLoader.shouldInterceptRequest(request.url)
+
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                view.evaluateJavascript(
+                    "if(!window.__uberBackfillLoaded){window.__uberBackfillLoaded=true;var s=document.createElement('script');s.src='backfill.js';document.body.appendChild(s);}",
+                    null
+                )
+            }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
