@@ -5,24 +5,30 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.MediaStore
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONObject
+import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingCameraUri: Uri? = null
+    private var pendingBackupJson: String? = null
 
     data class ReceiptSuggestions(
         val merchant: String?,
@@ -35,12 +41,83 @@ class MainActivity : AppCompatActivity() {
     ) { result ->
         val callback = filePathCallback ?: return@registerForActivityResult
         val uris = if (result.resultCode == Activity.RESULT_OK) {
-            WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+            val parsed = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+            parsed ?: pendingCameraUri?.let { arrayOf(it) }
         } else null
 
         callback.onReceiveValue(uris)
         filePathCallback = null
-        uris?.firstOrNull()?.let(::runReceiptOcr)
+        val receiptUri = uris?.firstOrNull()
+        pendingCameraUri = null
+        receiptUri?.let(::runReceiptOcr)
+    }
+
+    private val saveBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val json = pendingBackupJson
+        pendingBackupJson = null
+        if (uri == null || json == null) return@registerForActivityResult
+        try {
+            contentResolver.openOutputStream(uri)?.use { stream ->
+                stream.write(json.toByteArray(Charsets.UTF_8))
+            }
+            notifyBackupResult("Backup saved successfully.")
+        } catch (error: Exception) {
+            notifyBackupResult("Backup could not be saved: ${error.message ?: "unknown error"}")
+        }
+    }
+
+    inner class BackupBridge {
+        @JavascriptInterface
+        fun saveBackup(json: String) {
+            pendingBackupJson = json
+            val date = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+            runOnUiThread {
+                saveBackupLauncher.launch("UberDashboard_Backup_$date.json")
+            }
+        }
+    }
+
+    private fun notifyBackupResult(message: String) {
+        val safe = JSONObject.quote(message)
+        webView.post {
+            webView.evaluateJavascript(
+                "var m=document.getElementById('backupMsg'); if(m) m.textContent=$safe;",
+                null
+            )
+        }
+    }
+
+    private fun buildCameraChooser(fileChooserParams: WebChromeClient.FileChooserParams?): Intent {
+        val galleryIntent = fileChooserParams?.createIntent()
+            ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "image/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
+            }
+
+        val cameraDir = File(cacheDir, "receipt_camera").apply { mkdirs() }
+        val cameraFile = File.createTempFile("receipt_", ".jpg", cameraDir)
+        val cameraUri = FileProvider.getUriForFile(
+            this,
+            "$packageName.fileprovider",
+            cameraFile
+        )
+        pendingCameraUri = cameraUri
+
+        val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+            putExtra(MediaStore.EXTRA_OUTPUT, cameraUri)
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+        return Intent.createChooser(galleryIntent, "Receipt photo").apply {
+            putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cameraIntent))
+        }
+    }
+
+    private fun acceptsImages(params: WebChromeClient.FileChooserParams?): Boolean {
+        val types = params?.acceptTypes?.filter { it.isNotBlank() }.orEmpty()
+        return types.isEmpty() || types.any { it.startsWith("image/") || it == "image/*" }
     }
 
     private fun runReceiptOcr(uri: Uri) {
@@ -196,11 +273,13 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
                 view.evaluateJavascript(
-                    "if(!window.__uberBackfillLoaded){window.__uberBackfillLoaded=true;var s=document.createElement('script');s.src='backfill.js';document.body.appendChild(s);}",
+                    "if(!window.__uberDataSafetyLoaded){window.__uberDataSafetyLoaded=true;var s=document.createElement('script');s.src='data-safety.js';document.body.appendChild(s);}",
                     null
                 )
             }
         }
+
+        webView.addJavascriptInterface(BackupBridge(), "AndroidBackup")
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
@@ -211,16 +290,22 @@ class MainActivity : AppCompatActivity() {
                 this@MainActivity.filePathCallback?.onReceiveValue(null)
                 this@MainActivity.filePathCallback = filePathCallback
                 return try {
-                    val intent = fileChooserParams?.createIntent()
-                        ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                            type = "image/*"
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                        }
+                    val intent = if (acceptsImages(fileChooserParams)) {
+                        buildCameraChooser(fileChooserParams)
+                    } else {
+                        pendingCameraUri = null
+                        fileChooserParams?.createIntent()
+                            ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                                type = "*/*"
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                            }
+                    }
                     fileChooserLauncher.launch(intent)
                     true
                 } catch (_: Exception) {
                     this@MainActivity.filePathCallback?.onReceiveValue(null)
                     this@MainActivity.filePathCallback = null
+                    pendingCameraUri = null
                     false
                 }
             }
