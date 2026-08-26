@@ -11,8 +11,8 @@ android {
         applicationId = "com.silverline.uberdashboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.5.0"
+        versionCode = 7
+        versionName = "1.6.0"
     }
 
     compileOptions {
@@ -24,9 +24,24 @@ android {
         jvmTarget = "17"
     }
 
+    val releaseKeystorePath = System.getenv("UBER_KEYSTORE_PATH")
+    if (!releaseKeystorePath.isNullOrBlank()) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = System.getenv("UBER_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("UBER_KEY_ALIAS")
+                keyPassword = System.getenv("UBER_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (!releaseKeystorePath.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
