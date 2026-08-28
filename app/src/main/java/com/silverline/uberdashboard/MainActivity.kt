@@ -272,8 +272,9 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
+                val versionLabel = JSONObject.quote("v${BuildConfig.VERSION_NAME} PREMIUM")
                 view.evaluateJavascript(
-                    "if(!window.__uberDataSafetyLoaded){window.__uberDataSafetyLoaded=true;var s=document.createElement('script');s.src='data-safety.js';document.body.appendChild(s);}",
+                    "if(!window.__uberDataSafetyLoaded){window.__uberDataSafetyLoaded=true;var s=document.createElement('script');s.src='data-safety.js';document.body.appendChild(s);} var v=document.querySelector('.version'); if(v) v.textContent=$versionLabel;",
                     null
                 )
             }
