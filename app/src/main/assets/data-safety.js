@@ -18,7 +18,7 @@
     <div class="grid">
       <div class="card blue-edge s6">
         <div class="panel-head"><div><div class="eyebrow">Data protection</div><h2 class="section-title">Backup Your Dashboard</h2><div class="section-copy">Creates one portable JSON backup containing driving records, goals, expenses, tax settings, historical records and saved receipt images.</div></div><div class="panel-icon">B</div></div>
-        <div class="tax-note">Back up before installing a development update. Normal signed updates should preserve app data automatically, but a backup protects against uninstall, device failure or accidental storage clearing.</div>
+        <div class="tax-note">In-app updates keep your data automatically. A backup still protects you if the app is uninstalled, the phone is lost or replaced, or storage is cleared.</div>
         <button id="exportFullBackup" class="btn primary" style="width:100%;margin-top:14px">CREATE FULL BACKUP</button>
         <div id="backupMsg" class="sub" style="margin-top:9px"></div>
       </div>
@@ -38,6 +38,12 @@
           <div class="stat"><div class="stat-label">BACKFILLED DAYS</div><div id="dbBackfilled" class="statv">0</div></div>
         </div>
         <div class="tax-note" style="margin-top:14px">Database format: UberDashboard backup schema 1. Future versions will migrate existing data instead of recreating the database.</div>
+      </div>
+      <div class="card purple-edge s12">
+        <div class="panel-head"><div><div class="eyebrow">App updates</div><h2 class="section-title">Check for Updates</h2><div class="section-copy">The app checks automatically each time it opens. Updating keeps all of your records on this phone.</div></div><div class="panel-icon">U</div></div>
+        <div class="sub">Installed version: <b id="appVersionLabel">—</b></div>
+        <button id="checkUpdatesNow" class="btn secondary" style="width:100%;margin-top:14px">CHECK FOR UPDATES NOW</button>
+        <div id="updateMsg" class="sub" style="margin-top:9px"></div>
       </div>
     </div>`;
   document.querySelector('.wrap').appendChild(view);
@@ -111,6 +117,13 @@
       msg.textContent = 'Restore complete. Reloading dashboard…';
       setTimeout(() => location.reload(), 700);
     } catch (e) { console.error(e); msg.textContent = 'Backup could not be restored. Check the file and try again.'; }
+  };
+
+  const updates = window.AndroidUpdates;
+  if (updates && typeof updates.versionName === 'function') $('appVersionLabel').textContent = 'v' + updates.versionName();
+  $('checkUpdatesNow').onclick = () => {
+    if (updates && typeof updates.checkNow === 'function') { $('updateMsg').textContent = 'Checking for updates…'; updates.checkNow(); }
+    else $('updateMsg').textContent = 'Update checks are available in the Android app.';
   };
 
   refreshStatus();

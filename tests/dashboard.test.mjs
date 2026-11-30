@@ -1,0 +1,298 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { boot, waitFor, sleep } from './harness.mjs';
+
+const NOW = '2026-11-30T09:00:00';
+const TODAY = '2026-11-30';
+
+test('dashboard loads with every tab and no script errors', async () => {
+  const app = await boot({ now: NOW });
+  const tabs = [...app.w.document.querySelectorAll('.tab')].map(t => t.dataset.view);
+  assert.deepEqual(tabs, ['today', 'week', 'month', 'expenses', 'taxes', 'backfill', 'history', 'dataSafety']);
+  for (const view of tabs) {
+    app.tab(view).click();
+    assert.ok(app.$(view).classList.contains('on'), `${view} view shows`);
+    assert.equal(app.w.document.querySelectorAll('.view.on').length, 1, 'only one view visible');
+  }
+  assert.deepEqual(app.errors, []);
+  app.close();
+});
+
+test('trip counter, undo and daily record save to the database and survive reopening', async () => {
+  const app = await boot({ now: NOW });
+  await app.click('tripPlus');
+  await app.click('tripPlus');
+  await app.click('tripPlus');
+  await app.click('tripUndo');
+  assert.equal(app.$('tripStat').textContent, '2');
+  assert.equal(app.$('goalMain').textContent, '2 / 20');
+
+  app.set('startMiles', '1000');
+  app.set('endMiles', '1123.5');
+  app.set('startTime', '06:00');
+  app.set('endTime', '13:45');
+  app.set('earnings', '187.25');
+  app.set('notes', 'Airport run');
+  await app.click('saveDay');
+  assert.equal(app.$('msg').textContent, 'Saved locally.');
+  assert.equal(app.$('mileStat').textContent, '123.5');
+  assert.equal(app.$('timeStat').textContent, '7h 45m');
+  assert.equal(app.$('moneyStat').textContent, '$187.25');
+  assert.match(app.$('historyList').textContent, /2026-11-30 — 2 trips — \$187\.25 — 123\.5 business mi/);
+  const idb = app.idb;
+  app.close();
+
+  // Reopen the app on the same database: everything should come back.
+  const again = await boot({ now: NOW, idb });
+  assert.equal(again.$('tripStat').textContent, '2');
+  assert.equal(again.$('startMiles').value, '1000');
+  assert.equal(again.$('notes').value, 'Airport run');
+  assert.equal(again.$('mileStat').textContent, '123.5');
+  again.close();
+});
+
+test('odometer validation blocks an ending reading below the start', async () => {
+  const app = await boot({ now: NOW });
+  app.set('startMiles', '500');
+  app.set('endMiles', '400');
+  await app.click('saveDay');
+  assert.match(app.$('msg').textContent, /cannot be below/);
+  assert.match(app.$('historyList').textContent, /No saved days yet/);
+  app.close();
+});
+
+test('earnings goal mode, goal completion banner and Start Shift Now', async () => {
+  const app = await boot({ now: NOW });
+  app.set('goalType', 'money');
+  app.set('goalTarget', '200');
+  app.set('earnings', '250');
+  assert.equal(app.$('goalMain').textContent, '$250.00 / $200.00');
+  assert.equal(app.$('remaining').textContent, 'Goal complete');
+  assert.equal(app.$('celebrate').hidden, false);
+  await app.click('startNow');
+  assert.equal(app.$('startTime').value, '09:00');
+  app.close();
+});
+
+test('weekly and monthly goals total the saved days', async () => {
+  const app = await boot({ now: NOW });
+  for (let i = 0; i < 5; i++) await app.click('tripPlus');
+  app.set('earnings', '90');
+  await app.click('saveDay');
+
+  app.tab('week').click();
+  app.set('weekTarget', '50');
+  await app.click('saveWeek');
+  await waitFor(() => app.$('weekText').textContent === '5 / 50 trips', 'week text');
+  // 2026-11-30 is a Monday: first row holds today's trips
+  assert.equal(app.w.document.querySelector('.actual').textContent, '5');
+  app.set('weekType', 'money');
+  await waitFor(() => app.$('weekText').textContent === '$90.00 / $50.00', 'week money');
+
+  app.set('monthType', 'trips');
+  app.set('monthTarget', '100');
+  await app.click('saveMonth');
+  await waitFor(() => app.$('monthText').textContent === '5 / 100 trips', 'month text');
+  assert.equal(app.$('monthBar').style.width, '5%');
+  app.close();
+});
+
+test('expenses: validation, save, totals split, delete with confirmation', async () => {
+  const app = await boot({ now: NOW });
+  await app.click('saveExpense');
+  assert.equal(app.$('expMsg').textContent, 'Enter an expense amount.');
+
+  app.set('expCategory', 'Parking');
+  app.set('expAmount', '12.50');
+  app.set('expVendor', 'City Lot');
+  app.evalApp("receiptPhoto='data:image/jpeg;base64,AAAA'");
+  await app.click('saveExpense');
+  assert.equal(app.$('expMsg').textContent, 'Expense and receipt saved locally.');
+
+  app.set('expCategory', 'Fuel');
+  app.set('expAmount', '40');
+  app.set('expBusinessPct', '50');
+  await app.click('saveExpense');
+
+  await waitFor(() => app.$('expenseTotal').textContent === '$32.50', 'expense total');
+  assert.equal(app.$('addonTotal').textContent, '$12.50', 'fuel is a vehicle cost, not an add-on');
+  assert.equal(app.w.document.querySelectorAll('#expenseList .receipt-thumb').length, 1);
+
+  app.w.__confirmAnswer = false;
+  app.w.document.querySelector('.delExp').click();
+  await sleep(60);
+  assert.equal(app.w.document.querySelectorAll('.delExp').length, 2, 'cancelled delete keeps the expense');
+  app.w.__confirmAnswer = true;
+  app.w.document.querySelector('.delExp').click();
+  await waitFor(() => app.w.document.querySelectorAll('.delExp').length === 1, 'delete');
+  app.close();
+});
+
+test('expense text is shown as text, never run as HTML', async () => {
+  const app = await boot({ now: NOW });
+  app.set('expAmount', '5');
+  app.set('expVendor', '<img src=x onerror="window.__pwned=1">');
+  await app.click('saveExpense');
+  await sleep(60);
+  assert.equal(app.w.__pwned, undefined);
+  assert.match(app.$('expenseList').textContent, /<img src=x/);
+  app.close();
+});
+
+test('tax dashboard uses the IRS split rate for 2026 and odometer reconciliation', async () => {
+  const app = await boot({ now: NOW });
+  const put = (rec) => app.evalApp(`put('days', ${JSON.stringify(rec)})`);
+  await put({ date: '2026-03-10', trips: 10, earnings: 100, startMiles: 1000, endMiles: 1100, purpose: 'Rideshare passenger service' });
+  await put({ date: '2026-08-10', trips: 12, earnings: 150, startMiles: 2000, endMiles: 2200, purpose: 'Rideshare passenger service' });
+  await app.evalApp(`put('expenses', {id:1,date:'2026-05-01',category:'Phone / Data',amount:80,businessPct:50,receipt:'R1'})`);
+  await app.evalApp('renderTaxes()');
+  assert.equal(app.$('taxTitle').textContent, '2026 Tax Dashboard');
+  assert.equal(app.$('taxIncome').textContent, '$250.00');
+  assert.equal(app.$('taxMiles').textContent, '300.0');
+  // 100 × 0.725 + 200 × 0.76 = 72.50 + 152.00
+  assert.equal(app.$('mileageDeduction').textContent, '$224.50');
+  assert.match(app.$('mileageBreakdown').textContent, /Jan–Jun 2026: 100\.0 mi × \$0\.725 · Jul–Dec 2026: 200\.0 mi × \$0\.760/);
+  assert.equal(app.$('otherDeduction').textContent, '$40.00');
+
+  app.set('yearStartOdo', '500');
+  app.set('yearEndOdo', '3500');
+  await app.click('saveTaxSettings');
+  await waitFor(() => /10\.0%/.test(app.$('vehicleUseText').textContent), 'business ratio');
+  app.close();
+});
+
+test('in January 2027 the 2026 tax year is still available, with its own odometer settings', async () => {
+  const app = await boot({ now: NOW });
+  await app.evalApp(`put('days', {date:'2026-09-01',trips:3,earnings:60,startMiles:10,endMiles:110,purpose:'x'})`);
+  await app.evalApp(`put('settings', {key:'tax2026',yearStartOdo:100,yearEndOdo:1100})`);
+  const idb = app.idb;
+  app.close();
+
+  const jan = await boot({ now: '2027-01-15T08:00:00', idb });
+  const years = [...jan.$('taxYear').options].map(o => o.value);
+  assert.deepEqual(years, ['2027', '2026']);
+  assert.equal(jan.$('taxTitle').textContent, '2027 Tax Dashboard');
+  assert.equal(jan.$('taxIncome').textContent, '$0.00');
+  jan.set('taxYear', '2026');
+  await waitFor(() => jan.$('taxTitle').textContent === '2026 Tax Dashboard', 'switch to 2026');
+  assert.equal(jan.$('taxIncome').textContent, '$60.00');
+  assert.equal(jan.$('mileageDeduction').textContent, '$76.00');
+  assert.equal(jan.$('yearStartOdo').value, '100');
+  jan.close();
+});
+
+test('a year without a published IRS rate is flagged as an estimate', async () => {
+  const app = await boot({ now: '2027-02-01T08:00:00' });
+  await app.evalApp(`put('days', {date:'2027-01-20',trips:3,earnings:60,startMiles:10,endMiles:110,purpose:'x'})`);
+  await app.evalApp('renderTaxes()');
+  assert.match(app.$('mileageRateNote').textContent, /isn't in this app version yet/);
+  assert.match(app.$('mileageBreakdown').textContent, /2027 \(latest published rate\)/);
+  app.close();
+});
+
+test('backfill: historical day, CSV import (both date styles, skip/replace), template save', async () => {
+  const app = await boot({ now: NOW });
+  app.tab('backfill').click();
+  app.set('histDate', '2026-08-03');
+  app.set('histTrips', '9');
+  app.set('histEarnings', '120');
+  app.set('histStartMiles', '100');
+  app.set('histEndMiles', '180');
+  await app.click('saveHistorical');
+  assert.match(app.$('histMsg').textContent, /saved for 2026-08-03/);
+
+  const csv = 'Date,Trips,Starting Odometer,Ending Odometer,Uber Earnings,Notes\n' +
+    '2026-08-03,99,1,2,999,"dup, should skip"\n' +
+    '8/4/2026,7,200,260,88.5,"from log"\n' +
+    '2026-13-40,1,1,2,3,bad date\n' +
+    '2026-08-05,4,500,400,10,odometer backwards\n';
+  app.setFile('histCsv', 'log.csv', csv, 'text/csv');
+  await app.click('importHistoricalCsv');
+  await waitFor(() => /Import complete/.test(app.$('csvMsg').textContent), 'csv import');
+  assert.equal(app.$('csvMsg').textContent, 'Import complete: 1 imported, 1 skipped, 2 invalid.');
+  const aug4 = await app.evalApp("get('days','2026-08-04')");
+  assert.equal(aug4.trips, 7);
+  assert.equal(aug4.recordOrigin, 'historical_csv');
+  assert.equal((await app.evalApp("get('days','2026-08-03')")).trips, 9, 'skip mode kept the original');
+
+  app.set('csvMode', 'replace');
+  await app.click('importHistoricalCsv');
+  await waitFor(() => /1 imported|2 imported/.test(app.$('csvMsg').textContent), 'replace import');
+  assert.equal((await app.evalApp("get('days','2026-08-03')")).trips, 99);
+  assert.match(app.$('historyList').textContent, /backfilled/);
+
+  await app.click('downloadCsvTemplate');
+  assert.equal(app.calls.saveText.length, 1, 'template goes through the Android save dialog');
+  assert.equal(app.calls.saveText[0][0], 'uber-dashboard-historical-template.csv');
+  assert.match(app.calls.saveText[0][2], /^date,trips,start_miles/);
+  app.close();
+});
+
+test('backfilling today updates the live trip counter instead of being overwritten', async () => {
+  const app = await boot({ now: NOW });
+  app.set('histDate', TODAY);
+  app.set('histTrips', '6');
+  await app.click('saveHistorical');
+  await sleep(60);
+  assert.equal(app.$('tripStat').textContent, '6');
+  await app.click('tripPlus');
+  assert.equal((await app.evalApp(`get('days','${TODAY}')`)).trips, 7);
+  app.close();
+});
+
+test('backup includes everything and restore (replace and merge) brings it back', async () => {
+  const app = await boot({ now: NOW });
+  await app.click('tripPlus');
+  app.set('expAmount', '9.99');
+  await app.click('saveExpense');
+  await app.click('saveWeek');
+  await app.click('saveMonth');
+  await app.click('saveTaxSettings');
+
+  app.tab('dataSafety').click();
+  await waitFor(() => app.$('dbDays').textContent === '1', 'status counts');
+  assert.equal(app.$('dbExpenses').textContent, '1');
+  await app.click('exportFullBackup');
+  assert.equal(app.calls.saveBackup.length, 1);
+  const backup = JSON.parse(app.calls.saveBackup[0]);
+  assert.equal(backup.product, 'Uber Dashboard');
+  for (const s of ['days', 'weeks', 'months', 'expenses', 'settings']) assert.ok(backup.data[s].length >= 1, `${s} in backup`);
+  app.close();
+
+  // Restore onto a brand-new phone (empty database), replace mode.
+  const fresh = await boot({ now: NOW });
+  fresh.setFile('restoreBackupFile', 'backup.json', JSON.stringify(backup), 'application/json');
+  await fresh.click('restoreFullBackup');
+  await waitFor(() => /Restore complete/.test(fresh.$('restoreMsg').textContent), 'restore');
+  assert.equal((await fresh.evalApp("all('days')")).length, 1);
+  assert.equal((await fresh.evalApp("all('expenses')")).length, 1);
+
+  // Merge keeps existing records that aren't in the backup.
+  await fresh.evalApp(`put('days', {date:'2026-01-02',trips:1,earnings:1})`);
+  fresh.set('restoreMode', 'merge');
+  await fresh.click('restoreFullBackup');
+  await waitFor(() => /Restore complete/.test(fresh.$('restoreMsg').textContent), 'merge');
+  await sleep(50);
+  assert.equal((await fresh.evalApp("all('days')")).length, 2);
+
+  fresh.setFile('restoreBackupFile', 'other.json', '{"hello":1}', 'application/json');
+  await fresh.click('restoreFullBackup');
+  assert.match(fresh.$('restoreMsg').textContent, /not a recognized/);
+  fresh.close();
+});
+
+test('data tab shows the installed version and the manual update check', async () => {
+  const app = await boot({ now: NOW });
+  assert.equal(app.$('appVersionLabel').textContent, 'v1.7.42');
+  await app.click('checkUpdatesNow');
+  assert.equal(app.calls.checkNow, 1);
+  app.close();
+});
+
+test('still works in a plain browser without the Android bridges', async () => {
+  const app = await boot({ now: NOW, android: false });
+  await app.click('checkUpdatesNow');
+  assert.match(app.$('updateMsg').textContent, /Android app/);
+  assert.deepEqual(app.errors, []);
+  app.close();
+});
