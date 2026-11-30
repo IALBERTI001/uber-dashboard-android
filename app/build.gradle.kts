@@ -11,8 +11,20 @@ android {
         applicationId = "com.silverline.uberdashboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.6.1"
+        // CI sets these from the GitHub Actions run number so every release is a newer version
+        // than the one installed, which is what lets Android update in place and keep app data.
+        versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 9
+        versionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.7.0-local"
+
+        buildConfigField(
+            "String",
+            "UPDATE_MANIFEST_URL",
+            "\"https://github.com/IALBERTI001/uber-dashboard-android/releases/latest/download/update.json\""
+        )
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {
