@@ -235,7 +235,7 @@ class ShiftBubbleService : Service() {
     @SuppressLint("ClickableViewAccessibility")
     private fun addBubble() {
         // Collapsed: a round "UD" logo with a green trip-count badge, like Uber's own bubble.
-        // Tap it to open a small panel with the shift summary and +1 / Undo / Open / End / Hide.
+        // Tap it to open a small panel with the shift summary and +1 / Undo / Open app / End; tap again to close.
         val logo = TextView(this).apply {
             text = "UD"
             setTextColor(0xFFFFFFFF.toInt())
@@ -285,7 +285,6 @@ class ShiftBubbleService : Service() {
             setPadding(0, dp(6), 0, 0)
             addView(button("Open app", 0xFF176FDB.toInt()) { openApp() })
             addView(button("End", 0xFFD63848.toInt()) { requestEnd() })
-            addView(button("Hide", 0xFF2A3D57.toInt()) { hideForShift() })
         }
         buttons = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -372,11 +371,6 @@ class ShiftBubbleService : Service() {
             Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         )
-    }
-
-    private fun hideForShift() {
-        ShiftState.setEnabled(this, false)
-        stopSelf()
     }
 
     companion object {
