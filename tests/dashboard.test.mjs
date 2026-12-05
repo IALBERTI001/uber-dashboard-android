@@ -494,3 +494,44 @@ test('every action is confirmed: toasts for trips, goals, plans, expenses and er
   assert.deepEqual(app.errors, []);
   app.close();
 });
+
+test('history: edit a past day, delete with confirmation, deleting today resets the shift', async () => {
+  const app = await boot({ now: NOW });
+  await app.evalApp(`put('days', {date:'2026-11-28',trips:9,earnings:120,startMiles:100,endMiles:180,startTime:'06:00',endTime:'12:00',purpose:'x'})`);
+  await app.click('startShift');
+  for (let i = 0; i < 8; i++) await app.click('tripPlus');
+  await app.evalApp('renderHistory()');
+  const row = d => app.w.document.querySelector(`#historyList .hist-row[data-date="${d}"]`);
+
+  row('2026-11-28').querySelector('.histEdit').click(); await sleep(40);
+  const ed = row('2026-11-28').querySelector('.hist-editor');
+  assert.equal(ed.hidden, false, 'editor opens in place');
+  ed.querySelector('[data-f="earnings"]').value = '135.50';
+  ed.querySelector('[data-f="endMiles"]').value = '90';
+  ed.querySelector('.histSave').click(); await sleep(40);
+  assert.match(app.$('udToast').textContent, /cannot be below/);
+  ed.querySelector('[data-f="endMiles"]').value = '200';
+  ed.querySelector('.histSave').click(); await sleep(80);
+  const edited = await app.evalApp(`get('days','2026-11-28')`);
+  assert.equal(edited.earnings, 135.5);
+  assert.equal(edited.endMiles, 200);
+  assert.equal(edited.purpose, 'x', 'fields not shown in the editor are kept');
+  assert.match(app.$('udToast').textContent, /Day updated: 2026-11-28/);
+
+  app.w.__confirmAnswer = false;
+  row('2026-11-28').querySelector('.histDel').click(); await sleep(60);
+  assert.ok(await app.evalApp(`get('days','2026-11-28')`), 'cancel keeps the day');
+  assert.match(app.$('udToast').textContent, /Nothing deleted/);
+  app.w.__confirmAnswer = true;
+  row('2026-11-28').querySelector('.histDel').click(); await sleep(80);
+  assert.equal(await app.evalApp(`get('days','2026-11-28')`), undefined);
+  assert.match(app.$('udToast').textContent, /Day deleted: 2026-11-28/);
+
+  row(TODAY).querySelector('.histDel').click(); await sleep(80);
+  assert.equal(await app.evalApp(`get('days','${TODAY}')`), undefined);
+  assert.equal(app.$('tripStat').textContent, '0', 'live counter resets');
+  assert.equal(app.$('shiftIdle').hidden, false, 'shift goes back to Start Shift');
+  assert.match(app.$('historyList').textContent, /No saved days yet/);
+  assert.deepEqual(app.errors, []);
+  app.close();
+});
