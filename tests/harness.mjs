@@ -1,5 +1,7 @@
 // Loads the real dashboard (index.html + app.js + backfill.js + data-safety.js) into jsdom
 // with an in-memory IndexedDB, the same way the Android WebView does.
+// Run every test in the driver's time zone, so dates behave the same on any machine (the build server is UTC).
+process.env.TZ = 'America/Los_Angeles';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { readFileSync } from 'node:fs';
