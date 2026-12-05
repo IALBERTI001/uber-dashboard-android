@@ -453,3 +453,44 @@ test('Save Changes confirms on the button, and tapping the logo opens the goal &
   assert.equal(app.$('saveDay').textContent, 'SAVE CHANGES');
   app.close();
 });
+
+test('every action is confirmed: toasts for trips, goals, plans, expenses and errors', async () => {
+  const app = await boot({ now: NOW });
+  const toast = () => app.$('udToast')?.textContent || '';
+  await app.click('tripPlus');
+  assert.equal(toast(), '✓ Trip added · 1 / 20 trips');
+  assert.ok(app.$('udToast').classList.contains('ok'));
+  await app.click('tripUndo');
+  assert.equal(toast(), '✓ Trip removed · 0 / 20 trips');
+
+  app.tab('week').click();
+  await app.click('saveWeek');
+  assert.equal(toast(), '✓ Weekly plan saved');
+  assert.equal(app.$('saveWeek').textContent, '✓ SAVED');
+  await app.click('saveMonth');
+  assert.equal(toast(), '✓ Monthly goal saved');
+
+  await app.click('saveExpense');
+  await sleep(30);
+  assert.equal(toast(), '! Enter an expense amount.');
+  assert.ok(app.$('udToast').classList.contains('bad'), 'problems show in red');
+  app.set('expAmount', '7');
+  await app.click('saveExpense');
+  await sleep(30);
+  assert.equal(toast(), '✓ Expense and receipt saved locally.');
+  assert.equal(app.$('saveExpense').textContent, '✓ SAVED');
+
+  app.set('carMpg', '30');
+  await app.click('saveCarCost');
+  await sleep(30);
+  assert.match(toast(), /^✓ Saved\. /);
+
+  app.tab('backfill').click();
+  app.set('histDate', '2026-08-03');
+  app.set('histTrips', '4');
+  await app.click('saveHistorical');
+  await sleep(30);
+  assert.match(toast(), /saved for 2026-08-03/);
+  assert.deepEqual(app.errors, []);
+  app.close();
+});
