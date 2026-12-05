@@ -41,7 +41,11 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}.wrap{max-width:
 .inline-kpi{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.inline-kpi strong{font-size:34px;line-height:1;font-weight:950}.inline-kpi span{color:var(--muted);font-size:13px}.divider{height:1px;background:#18304e;margin:15px 0}
 #backfill .card:first-child{border-color:#235996}#backfill .card:nth-child(2){border-color:#2f6e3d}
 .shift-card{border-color:#245994}.shift-card.driving{border-color:#2f8f52;box-shadow:0 0 0 1px rgba(56,210,111,.25),var(--shadow)}.shift-btn{width:100%;min-height:64px;font-size:20px;letter-spacing:.04em;margin-top:12px}.shift-btn.go{background:linear-gradient(180deg,#2fbf66,#1c9a4c);box-shadow:0 11px 25px rgba(56,210,111,.22)}.shift-btn.stop{border:0;color:white;background:linear-gradient(180deg,#ff5b6b,#d63848);box-shadow:0 11px 25px rgba(255,102,117,.2)}.shift-odo{max-width:320px}.shift-dot{width:16px;height:16px;border-radius:50%;margin-top:6px;flex:none}.shift-dot.idle{background:#4b5f7a}.shift-dot.live{background:var(--green);box-shadow:0 0 0 6px rgba(56,210,111,.18)}.shift-dot.done{background:var(--blue2)}.bubble-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid #18304e}.bubble-row .btn{min-height:44px;white-space:nowrap}.bubble-row .btn.on{background:#103420;border-color:#275f3c;color:#9df4bb}.bubble-row .btn.need{background:#32141b;border-color:#702837;color:#ffc4cb}
-details>summary{list-style:none;cursor:pointer;display:grid;gap:4px}details>summary::-webkit-details-marker{display:none}details>summary::after{content:"Show";justify-self:start;margin-top:8px;font-size:12px;font-weight:900;color:var(--blue2)}details[open]>summary::after{content:"Hide"}details[open]>summary{margin-bottom:15px}
+details>summary{list-style:none;cursor:pointer;display:grid;gap:4px}details>summary::-webkit-details-marker{display:none}details>summary::after{content:"Show ▾";justify-self:start;margin-top:10px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:900;color:#fff;background:linear-gradient(180deg,#318cff,#176fdb);box-shadow:0 6px 16px rgba(47,135,255,.25)}details[open]>summary::after{content:"Hide ▴"}.details-card{border-color:#2f87ff;box-shadow:0 0 0 1px rgba(47,135,255,.25),var(--shadow)}.details-card .eyebrow{color:#ffc46d}details[open]>summary{margin-bottom:15px}
+.brandmark{position:relative;padding:0;cursor:pointer;overflow:visible}.logo-badge{position:absolute;right:-6px;bottom:-6px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;color:#fff;background:linear-gradient(180deg,#318cff,#176fdb);border:2px solid #050914;box-shadow:0 4px 10px rgba(47,135,255,.35)}.brandmark.hint{animation:logoPulse 1.8s ease-in-out infinite}@keyframes logoPulse{0%,100%{box-shadow:0 0 0 0 rgba(47,135,255,.55),0 15px 35px rgba(0,0,0,.35)}50%{box-shadow:0 0 0 9px rgba(47,135,255,0),0 15px 35px rgba(0,0,0,.35)}}@media(prefers-reduced-motion:reduce){.brandmark.hint{animation:none}}
+.btn.saved{background:linear-gradient(180deg,#2fbf66,#1c9a4c)!important;box-shadow:0 11px 25px rgba(56,210,111,.22)}#msg.ok{color:var(--green2);font-weight:800}
+#udToast{position:fixed;left:50%;width:max-content;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translate(-50%,24px);max-width:min(92vw,460px);padding:13px 18px;border-radius:14px;font-weight:850;font-size:15px;line-height:1.35;color:#fff;background:#12223a;border:1px solid #284261;box-shadow:0 14px 34px rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;z-index:50;text-align:center}#udToast.show{opacity:1;transform:translate(-50%,0)}#udToast.ok{background:#103420;border-color:#2f8f52;color:#c6f7d6}#udToast.bad{background:#3a141c;border-color:#a2394a;color:#ffd1d7}
+.btn.acked{box-shadow:0 0 0 3px rgba(56,210,111,.55)!important;transform:scale(.98)}.btn{transition:transform .12s ease,box-shadow .2s ease,background .2s ease}.sub.ok{color:var(--green2);font-weight:800}.sub.bad-msg{color:#ff9aa5;font-weight:800}
 @media(max-width:600px){
  .feature-strip{display:none}
  .app-head{padding:2px 0 6px}.brandmark{width:46px;height:46px;border-radius:13px}.brandmark svg{width:40px;height:40px}.brand{gap:10px}.brand-copy h1{font-size:22px;letter-spacing:.02em}.brand-copy .eyebrow{display:none}.brand-copy .sub{font-size:13px;margin-top:1px}
@@ -65,14 +69,14 @@ details>summary{list-style:none;cursor:pointer;display:grid;gap:4px}details>summ
 <div class="wrap">
 <header class="app-head">
  <div class="brand">
-  <div class="brandmark" aria-label="UD car logo">
+  <button class="brandmark" id="logoBtn" type="button" aria-label="Change today's goal and details"><span class="logo-badge" aria-hidden="true">✎</span>
    <svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
     <defs><linearGradient id="g" x1="12" y1="10" x2="82" y2="78" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset=".48" stop-color="#B8C7D9"/><stop offset="1" stop-color="#5EA9FF"/></linearGradient></defs>
     <text x="8" y="44" font-family="Arial, sans-serif" font-size="43" font-weight="900" fill="url(#g)">UD</text>
     <path d="M18 66c2-8 7-13 14-15h32c7 2 12 7 14 15l6 3v11H75l-2-7H23l-2 7H12V69l6-3Z" stroke="#61ABFF" stroke-width="2.6" stroke-linejoin="round"/>
     <path d="M28 61h40M24 72h10m28 0h10" stroke="#DCEBFF" stroke-width="2.4" stroke-linecap="round"/>
    </svg>
-  </div>
+  </button>
   <div class="brand-copy"><div class="eyebrow">Driver operations & tax ledger</div><h1>UBER DASHBOARD</h1><div class="sub" id="dateLabel"></div></div>
  </div>
  <div class="version">PREMIUM</div>
@@ -145,9 +149,9 @@ details>summary{list-style:none;cursor:pointer;display:grid;gap:4px}details>summ
     <button id="bubbleToggle" class="btn secondary">Turn on</button>
    </div>
   </div>
-  <div class="card s12">
+  <div class="card s12 details-card">
    <details id="recordDetails">
-    <summary><span class="eyebrow">Daily record</span><span class="section-title">Edit today's details</span><span class="section-copy">Odometer, times, goal, business purpose and notes. Optional: Start Shift and End Shift fill these in for you.</span></summary>
+    <summary><span class="eyebrow">Daily goal &amp; record</span><span class="section-title">Change today's goal &amp; details</span><span class="section-copy">Goal (trips or earnings), odometer, times, business purpose and notes.</span></summary>
    <div class="form">
     <label>Goal Type<select id="goalType"><option value="trips">Trips</option><option value="money">Earnings</option></select></label>
     <label>Goal Target<input id="goalTarget" type="number" min="0" value="20"></label>
