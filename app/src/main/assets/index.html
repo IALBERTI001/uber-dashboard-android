@@ -56,7 +56,7 @@ details>summary{list-style:none;cursor:pointer;display:grid;gap:4px}details>summ
  table{min-width:0}td,th{padding:10px 8px}#weekRows input{min-height:42px;margin-top:0;max-width:96px}
  .hist-row{padding:13px 0}
 }
-.actual{font-weight:900}.actual.behind{color:var(--red)}.hist-row{padding:14px 0;border-bottom:1px solid #18304e}.hist-row:last-child{border-bottom:0}.hist-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.hist-date{font-weight:900;font-size:16px}.hist-money{font-weight:950;font-size:20px;color:var(--green2);white-space:nowrap}.hist-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}.chip{font-size:12px;font-weight:800;color:#b9c8da;background:#0f1f35;border:1px solid #1e3553;border-radius:999px;padding:4px 9px;white-space:nowrap}.chip.backfilled{color:#c9aaff;border-color:#3d2a66}
+.actual{font-weight:900}.actual.behind{color:var(--red)}.ppm-good{color:var(--green2)}.ppm-bad{color:var(--red)}.ppm-line{font-weight:900;font-size:16px;margin:6px 0 4px}.ppm-example{margin-top:12px;padding:12px;border-radius:14px;background:#0a1626;border:1px solid #193452;font-size:13px;color:#b9c8da;line-height:1.5}.chip.ppm-good{color:#9df4bb;border-color:#275f3c;background:#0d2618}.chip.ppm-bad{color:#ffc4cb;border-color:#702837;background:#2a1117}.hist-row{padding:14px 0;border-bottom:1px solid #18304e}.hist-row:last-child{border-bottom:0}.hist-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.hist-date{font-weight:900;font-size:16px}.hist-money{font-weight:950;font-size:20px;color:var(--green2);white-space:nowrap}.hist-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}.chip{font-size:12px;font-weight:800;color:#b9c8da;background:#0f1f35;border:1px solid #1e3553;border-radius:999px;padding:4px 9px;white-space:nowrap}.chip.backfilled{color:#c9aaff;border-color:#3d2a66}
 @media(max-width:820px){.s7,.s5,.s6{grid-column:span 12}.feature-strip{grid-template-columns:1fr 1fr}}
 @media(max-width:520px){.wrap{padding:12px 12px 28px}.brandmark{width:60px;height:60px;border-radius:17px}.brandmark svg{width:54px;height:54px}.version{display:none}.form,.actions{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.feature-strip{grid-template-columns:1fr}.card{padding:15px;border-radius:18px}.tabs{margin-left:-2px;margin-right:-2px}.big{font-size:48px}}
 </style>
@@ -112,6 +112,8 @@ details>summary{list-style:none;cursor:pointer;display:grid;gap:4px}details>summ
     <div class="stat"><div class="stat-label">EARNINGS</div><div id="moneyStat" class="statv">$0.00</div></div>
     <div class="stat"><div class="stat-label">BUSINESS MILES</div><div id="mileStat" class="statv">—</div></div>
     <div class="stat"><div class="stat-label">SHIFT TIME</div><div id="timeStat" class="statv">—</div></div>
+    <div class="stat"><div class="stat-label">PROFIT AFTER GAS &amp; WEAR</div><div id="profitStat" class="statv">—</div></div>
+    <div class="stat"><div class="stat-label">PROFIT / MILE</div><div id="ppmStat" class="statv">—</div></div>
    </div>
   </div>
   <div class="card s12 shift-card" id="shiftCard">
@@ -134,7 +136,7 @@ details>summary{list-style:none;cursor:pointer;display:grid;gap:4px}details>summ
     <div class="actions" style="margin-top:14px"><button id="finishShift" class="btn primary shift-btn go">FINISH SHIFT</button><button id="cancelEnd" class="btn secondary">Keep driving</button></div>
    </div>
    <div id="shiftDone" class="shift-panel" hidden>
-    <div class="panel-head"><div><div class="eyebrow good">Shift saved</div><h2 class="section-title" id="shiftSummary"></h2><div class="section-copy">Saved to your history, goals and tax totals.</div></div><div class="shift-dot done" aria-hidden="true"></div></div>
+    <div class="panel-head"><div><div class="eyebrow good">Shift saved</div><h2 class="section-title" id="shiftSummary"></h2><div class="ppm-line" id="shiftProfit"></div><div class="section-copy">Saved to your history, goals and tax totals.</div></div><div class="shift-dot done" aria-hidden="true"></div></div>
     <button id="resumeShift" class="btn secondary" style="width:100%">Start another shift today</button>
    </div>
    <div id="shiftMsg" class="sub" style="margin-top:9px"></div>
@@ -160,6 +162,17 @@ details>summary{list-style:none;cursor:pointer;display:grid;gap:4px}details>summ
    </div>
    <div class="actions" style="margin-top:14px"><button id="saveDay" class="btn primary">SAVE CHANGES</button><button id="startNow" class="btn secondary">Set Start Time to Now</button></div><div id="msg" class="sub" style="margin-top:9px"></div>
    </details>
+  </div>
+  <div class="card s12" id="carCostCard">
+   <div class="panel-head"><div><div class="eyebrow">Profit per mile</div><h2 class="section-title">Your car's running costs</h2><div class="section-copy">Profit per mile = (earnings − gas − wear) ÷ miles driven. Gas per mile = gas price ÷ MPG. Needs your odometer readings.</div></div><div class="panel-icon">$/mi</div></div>
+   <div class="form">
+    <label>Car MPG<input id="carMpg" type="number" min="1" step=".1" inputmode="decimal" placeholder="e.g. 25"></label>
+    <label>Gas price ($ per gallon)<input id="gasPrice" type="number" min="0" step=".01" inputmode="decimal" placeholder="e.g. 4.00"></label>
+    <label>Wear &amp; tear ($ per mile)<input id="wearPerMile" type="number" min="0" step=".01" inputmode="decimal" value="0.15"></label>
+    <label>Target profit per mile ($)<input id="ppmTarget" type="number" min="0" step=".05" inputmode="decimal" value="1.00"></label>
+   </div>
+   <div class="ppm-example" id="ppmExample"></div>
+   <button id="saveCarCost" class="btn secondary" style="width:100%;margin-top:12px">SAVE CAR COSTS</button><div id="carCostMsg" class="sub" style="margin-top:9px"></div>
   </div>
  </div>
 </section>

@@ -387,3 +387,43 @@ test('floating bubble: trips tapped on the bubble are picked up and the bubble i
   assert.deepEqual(app.errors, []);
   app.close();
 });
+
+test('profit per mile: car costs, today stats, shift summary and history chip', async () => {
+  const app = await boot({ now: NOW });
+  app.set('carMpg', '25');
+  app.set('gasPrice', '4');
+  app.set('wearPerMile', '0.15');
+  app.set('ppmTarget', '1');
+  assert.match(app.$('ppmExample').textContent, /costs you about \$0\.31: \$0\.16 gas \+ \$0\.15 wear/);
+  await app.click('saveCarCost');
+  assert.match(app.$('carCostMsg').textContent, /Saved/);
+
+  app.set('shiftStartOdo', '1000');
+  await app.click('startShift');
+  await app.click('tripPlus');
+  await app.click('endShiftBtn');
+  app.set('shiftTotal', '150');
+  app.set('shiftEndOdo', '1120');
+  await app.click('finishShift');
+  // 120 mi: gas 120/25*4 = 19.20, wear 18.00, profit 112.80, per mile 0.94 (below the $1 target)
+  assert.equal(app.$('profitStat').textContent, '$112.80');
+  assert.equal(app.$('ppmStat').textContent, '$0.94');
+  assert.ok(app.$('ppmStat').classList.contains('ppm-bad'), 'below target shows red');
+  assert.match(app.$('shiftProfit').textContent, /\$112\.80 profit after gas & wear · \$0\.94 per mile/);
+  const chip = app.w.document.querySelector('#historyList .hist-row[data-date="2026-11-30"] .chip.ppm-bad');
+  assert.ok(chip && /\$0\.94\/mi profit/.test(chip.textContent), 'history shows profit per mile in red');
+
+  app.set('ppmTarget', '0.90');
+  await app.click('saveCarCost');
+  await sleep(40);
+  assert.ok(app.$('ppmStat').classList.contains('ppm-good'), 'meeting the target shows green');
+  const day = await app.evalApp(`get('days','${TODAY}')`);
+  assert.equal(day.costs.mpg, 25, 'the day keeps the gas price and MPG it was driven with');
+  const idb = app.idb;
+  app.close();
+
+  const again = await boot({ now: NOW, idb });
+  assert.equal(again.$('carMpg').value, '25');
+  assert.equal(again.$('ppmStat').textContent, '$0.94');
+  again.close();
+});
