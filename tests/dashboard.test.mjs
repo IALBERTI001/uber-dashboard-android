@@ -1,6 +1,8 @@
-import { test } from 'node:test';
+import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { boot, waitFor, sleep } from './harness.mjs';
+import { closeAll } from './harness.mjs';
+afterEach(closeAll);
 
 const NOW = '2026-11-30T09:00:00';
 const TODAY = '2026-11-30';
