@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.Settings
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -142,6 +143,46 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun checkNow() {
             runOnUiThread { checkForUpdates(manual = true) }
+        }
+    }
+
+    /** Floating bubble: shift state shared with [ShiftBubbleService]. */
+    inner class OverlayBridge {
+        @JavascriptInterface
+        fun sync(json: String) {
+            ShiftState.sync(this@MainActivity, json)
+            ShiftBubbleService.refresh(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun state(): String = ShiftState.toJson(this@MainActivity)
+
+        @JavascriptInterface
+        fun hasPermission(): Boolean = ShiftState.canDraw(this@MainActivity)
+
+        @JavascriptInterface
+        fun isEnabled(): Boolean = ShiftState.enabled(this@MainActivity)
+
+        @JavascriptInterface
+        fun setEnabled(on: Boolean) {
+            ShiftState.setEnabled(this@MainActivity, on)
+            ShiftBubbleService.refresh(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun clearEndRequest() = ShiftState.setEndRequested(this@MainActivity, false)
+
+        @JavascriptInterface
+        fun requestPermission() {
+            runOnUiThread {
+                try {
+                    startActivity(
+                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                    )
+                } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+                }
+            }
         }
     }
 
@@ -359,6 +400,7 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(BackupBridge(), "AndroidBackup")
         webView.addJavascriptInterface(FilesBridge(), "AndroidFiles")
         webView.addJavascriptInterface(UpdatesBridge(), "AndroidUpdates")
+        webView.addJavascriptInterface(OverlayBridge(), "AndroidOverlay")
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
@@ -427,12 +469,22 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Hide the bubble while the dashboard is open, and pick up trips tapped on it (or an End request).
+        ShiftBubbleService.appVisible = true
+        ShiftBubbleService.refresh(this)
+        if (pageLoaded) webView.evaluateJavascript("window.udOverlayChanged&&window.udOverlayChanged()", null)
         // Returning from the "Install unknown apps" settings screen.
         val apk = pendingInstallApk
         if (apk != null && updater.canInstallPackages()) {
             pendingInstallApk = null
             launchInstaller(apk)
         }
+    }
+
+    override fun onPause() {
+        ShiftBubbleService.appVisible = false
+        ShiftBubbleService.refresh(this)
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

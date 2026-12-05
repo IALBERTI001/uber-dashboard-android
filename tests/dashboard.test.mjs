@@ -38,7 +38,13 @@ test('trip counter, undo and daily record save to the database and survive reope
   assert.equal(app.$('mileStat').textContent, '123.5');
   assert.equal(app.$('timeStat').textContent, '7h 45m');
   assert.equal(app.$('moneyStat').textContent, '$187.25');
-  assert.match(app.$('historyList').textContent, /2026-11-30 — 2 trips — \$187\.25 — 123\.5 business mi/);
+  const row = app.w.document.querySelector('#historyList .hist-row[data-date="2026-11-30"]');
+  assert.ok(row, 'history row for today');
+  assert.match(row.textContent, /\$187\.25/);
+  assert.match(row.textContent, /2 trips/);
+  assert.match(row.textContent, /123\.5 business mi/);
+  assert.match(row.textContent, /7h 45m/);
+  assert.match(row.textContent, /\$24\.16\/hr/);
   const idb = app.idb;
   app.close();
 
@@ -293,6 +299,91 @@ test('still works in a plain browser without the Android bridges', async () => {
   const app = await boot({ now: NOW, android: false });
   await app.click('checkUpdatesNow');
   assert.match(app.$('updateMsg').textContent, /Android app/);
+  assert.deepEqual(app.errors, []);
+  app.close();
+});
+
+test('shift flow: Start Shift, trips, End Shift asks for the day total once', async () => {
+  const app = await boot({ now: NOW });
+  assert.equal(app.$('shiftIdle').hidden, false);
+  app.set('shiftStartOdo', '82415');
+  await app.click('startShift');
+  assert.equal(app.$('shiftDriving').hidden, false, 'driving panel shows');
+  assert.equal(app.$('startTime').value, '09:00');
+  assert.equal(app.$('startMiles').value, '82415');
+  await app.click('tripPlus');
+  await app.click('tripPlus');
+  assert.match(app.$('shiftSince').textContent, /Started 9:00 AM · 2 trips/);
+
+  await app.click('endShiftBtn');
+  assert.equal(app.$('shiftEnding').hidden, false, 'end panel asks for the total');
+  await app.click('finishShift');
+  assert.match(app.$('shiftMsg').textContent, /Enter today's total/);
+  app.set('shiftTotal', '187.25');
+  app.set('shiftEndOdo', '82400');
+  await app.click('finishShift');
+  assert.match(app.$('shiftMsg').textContent, /cannot be below/);
+  app.set('shiftEndOdo', '82538.5');
+  await app.click('finishShift');
+  assert.equal(app.$('shiftDone').hidden, false);
+  assert.equal(app.$('shiftSummary').textContent, '$187.25 · 2 trips · 0h 0m · 123.5 mi');
+  const day = await app.evalApp(`get('days','${TODAY}')`);
+  assert.equal(day.earnings, 187.25);
+  assert.equal(day.endMiles, 82538.5);
+  assert.equal(day.shiftStatus, 'done');
+  assert.match(app.$('historyList').textContent, /\$187\.25.*2 trips.*123\.5 business mi/);
+  const idb = app.idb;
+  app.close();
+
+  const again = await boot({ now: NOW, idb });
+  assert.equal(again.$('shiftDone').hidden, false, 'finished shift is remembered');
+  await again.click('resumeShift');
+  assert.equal(again.$('shiftDriving').hidden, false, 'another shift continues the day');
+  assert.equal(again.$('startTime').value, '09:00', 'keeps the first start time');
+  assert.equal(again.$('endTime').value, '');
+  again.close();
+});
+
+test('floating bubble: trips tapped on the bubble are picked up and the bubble is kept in sync', async () => {
+  const app = await boot({ now: NOW });
+  const native = { date: TODAY, trips: 0, enabled: false, perm: false, synced: [], endRequested: false, asked: 0 };
+  app.w.AndroidOverlay = {
+    state: () => JSON.stringify({ date: native.date, trips: native.trips, endRequested: native.endRequested }),
+    sync: json => { const s = JSON.parse(json); native.synced.push(s); native.trips = s.trips; },
+    hasPermission: () => native.perm,
+    requestPermission: () => { native.asked++; },
+    isEnabled: () => native.enabled,
+    setEnabled: v => { native.enabled = v; },
+    clearEndRequest: () => { native.endRequested = false; },
+  };
+  await app.click('startShift');
+  assert.equal(native.synced.at(-1).active, true);
+  assert.equal(app.$('bubbleRow').hidden, false);
+
+  await app.click('bubbleToggle');
+  assert.equal(native.enabled, true);
+  assert.equal(native.asked, 1, 'asks Android for the overlay permission');
+  assert.equal(app.$('bubbleToggle').textContent, 'Allow');
+  native.perm = true;
+  await app.evalApp('renderBubbleRow()');
+  assert.equal(app.$('bubbleToggle').textContent, 'On');
+
+  native.trips = 3; // tapped +1 three times on the bubble while in the Uber app
+  await app.evalApp('udOverlayChanged()');
+  await sleep(40);
+  assert.equal(app.$('tripStat').textContent, '3');
+  await app.click('tripPlus');
+  assert.equal(app.$('tripStat').textContent, '4');
+  assert.equal(native.trips, 4, 'app taps update the bubble');
+
+  native.endRequested = true; // End Shift tapped on the bubble
+  await app.evalApp('udOverlayChanged()');
+  await sleep(40);
+  assert.equal(app.$('shiftEnding').hidden, false);
+  assert.equal(native.endRequested, false);
+  app.set('shiftTotal', '95');
+  await app.click('finishShift');
+  assert.equal(native.synced.at(-1).active, false, 'bubble goes away when the shift ends');
   assert.deepEqual(app.errors, []);
   app.close();
 });
