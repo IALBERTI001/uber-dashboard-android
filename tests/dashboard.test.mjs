@@ -358,6 +358,8 @@ test('floating bubble: trips tapped on the bubble are picked up and the bubble i
   };
   await app.click('startShift');
   assert.equal(native.synced.at(-1).active, true);
+  assert.equal(native.synced.at(-1).goalType, 'trips', 'bubble gets the goal for its progress ring');
+  assert.equal(native.synced.at(-1).goalTarget, 20);
   assert.equal(app.$('bubbleRow').hidden, false);
 
   await app.click('bubbleToggle');
@@ -426,4 +428,28 @@ test('profit per mile: car costs, today stats, shift summary and history chip', 
   assert.equal(again.$('carMpg').value, '25');
   assert.equal(again.$('ppmStat').textContent, '$0.94');
   again.close();
+});
+
+test('Save Changes confirms on the button, and tapping the logo opens the goal & details box', async () => {
+  const app = await boot({ now: NOW });
+  assert.ok(app.$('logoBtn').classList.contains('hint'), 'logo pulses until first tapped');
+  app.tab('history').click();
+  await app.click('logoBtn');
+  assert.ok(app.$('today').classList.contains('on'), 'jumps back to Today');
+  assert.equal(app.$('recordDetails').open, true, 'goal & details box opens');
+  assert.equal(app.$('logoBtn').classList.contains('hint'), false);
+
+  app.set('goalType', 'money');
+  app.set('goalTarget', '220');
+  await app.click('saveDay');
+  assert.equal(app.$('saveDay').textContent, '✓ SAVED');
+  assert.ok(app.$('saveDay').classList.contains('saved'));
+  assert.equal(app.$('msg').textContent, 'Saved locally.');
+  await app.click('saveDay');
+  await app.click('saveDay');
+  assert.equal((await app.evalApp('all("days")')).length, 1, 'repeat taps keep one record for the day');
+  assert.equal(app.$('goalMain').textContent, '$0.00 / $220.00');
+  await sleep(1900);
+  assert.equal(app.$('saveDay').textContent, 'SAVE CHANGES');
+  app.close();
 });
