@@ -45,6 +45,11 @@
         <button id="checkUpdatesNow" class="btn secondary" style="width:100%;margin-top:14px">CHECK FOR UPDATES NOW</button>
         <div id="updateMsg" class="sub" style="margin-top:9px"></div>
       </div>
+      <div class="card s12" style="border-color:#702837">
+        <div class="panel-head"><div><div class="eyebrow" style="color:#ff9aa5">Your data, your choice</div><h2 class="section-title">Erase All Data</h2><div class="section-copy">Deletes every driving day, goal, expense, receipt photo and setting from this phone. Make a backup first if you might want them back.</div></div><div class="panel-icon" style="color:#ff9aa5;border-color:#702837;background:#2a1117">!</div></div>
+        <button id="eraseAllData" class="btn danger" style="width:100%">ERASE ALL DATA</button>
+        <div id="eraseMsg" class="sub" style="margin-top:9px"></div>
+      </div>
     </div>`;
   document.querySelector('.wrap').appendChild(view);
 
@@ -117,6 +122,18 @@
       msg.textContent = 'Restore complete. Reloading dashboard…';
       setTimeout(() => location.reload(), 700);
     } catch (e) { console.error(e); msg.textContent = 'Backup could not be restored. Check the file and try again.'; }
+  };
+
+  $('eraseAllData').onclick = async () => {
+    const msg = $('eraseMsg');
+    if (!confirm('Erase ALL Uber Dashboard data on this phone? Driving days, goals, expenses, receipts and settings will be deleted.')) { msg.textContent = 'Nothing was erased…'; return; }
+    if (!confirm('Last check: this cannot be undone unless you have a backup. Erase everything?')) { msg.textContent = 'Nothing was erased…'; return; }
+    try {
+      for (const s of stores) await clearStore(s);
+      if (typeof resetToday === 'function') resetToday();
+      msg.textContent = 'All data erased. Reloading dashboard…';
+      setTimeout(() => location.reload(), 900);
+    } catch (e) { console.error(e); msg.textContent = 'Data could not be erased. Please try again.'; }
   };
 
   const updates = window.AndroidUpdates;

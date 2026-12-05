@@ -535,3 +535,74 @@ test('history: edit a past day, delete with confirmation, deleting today resets 
   assert.deepEqual(app.errors, []);
   app.close();
 });
+
+test('full control: edit an expense, and erase all data with two confirmations', async () => {
+  const app = await boot({ now: NOW });
+  app.set('expAmount', '12.50');
+  app.set('expVendor', 'City Lot');
+  await app.click('saveExpense');
+  await sleep(40);
+  app.w.document.querySelector('.editExp').click(); await sleep(40);
+  const ed = app.w.document.querySelector('.exp-editor');
+  assert.equal(ed.hidden, false);
+  ed.querySelector('[data-f="amount"]').value = '15';
+  ed.querySelector('[data-f="vendor"]').value = 'Airport Lot';
+  ed.querySelector('.saveExpEdit').click(); await sleep(80);
+  const [exp] = await app.evalApp("all('expenses')");
+  assert.equal(exp.amount, 15);
+  assert.equal(exp.vendor, 'Airport Lot');
+  assert.match(app.$('udToast').textContent, /Expense updated/);
+  assert.equal(app.$('expenseTotal').textContent, '$15.00');
+
+  await app.click('tripPlus');
+  app.tab('dataSafety').click();
+  app.w.__confirmAnswer = false;
+  await app.click('eraseAllData');
+  assert.match(app.$('eraseMsg').textContent, /Nothing was erased/);
+  assert.equal((await app.evalApp("all('expenses')")).length, 1);
+  app.w.__confirmAnswer = true;
+  await app.click('eraseAllData');
+  await waitFor(() => /All data erased/.test(app.$('eraseMsg').textContent), 'erase');
+  assert.equal(app.calls.confirms.filter(m => /Erase/.test(m)).length, 3, 'asks twice before erasing');
+  for (const s of ['days', 'expenses', 'settings']) assert.equal((await app.evalApp(`all('${s}')`)).length, 0, `${s} erased`);
+  assert.equal(app.$('tripStat').textContent, '0');
+  app.close();
+});
+
+test('tax advisor export: driving log, expenses and year summary as CSV files', async () => {
+  const app = await boot({ now: NOW });
+  await app.click('exportDrivingLog');
+  assert.match(app.$('taxExportMsg').textContent, /No driving days saved for 2026/);
+  const put = rec => app.evalApp(`put('days', ${JSON.stringify(rec)})`);
+  await put({ date: '2026-03-10', trips: 10, earnings: 100, startMiles: 1000, endMiles: 1100, startTime: '06:00', endTime: '10:30', purpose: 'Rideshare passenger service', destination: 'Local, downtown', notes: 'Said "busy"' });
+  await put({ date: '2026-08-10', trips: 12, earnings: 150, startMiles: 2000, endMiles: 2200, purpose: 'Rideshare passenger service' });
+  await app.evalApp(`put('expenses', {id:1,date:'2026-05-01',category:'Phone / Data',amount:80,businessPct:50,receipt:'R1'})`);
+  await app.evalApp(`put('expenses', {id:2,date:'2026-06-01',category:'Fuel',amount:40,businessPct:100,receiptPhoto:'data:image/jpeg;base64,AA'})`);
+  await app.evalApp(`put('settings', {key:'tax2026',yearStartOdo:500,yearEndOdo:3500})`);
+
+  await app.click('exportDrivingLog'); await sleep(40);
+  let [name, mime, csv, status] = app.calls.saveText.at(-1);
+  assert.equal(name, 'UberDashboard_2026_Driving_Mileage_Log.csv');
+  assert.equal(mime, 'text/csv');
+  assert.equal(status, 'taxExportMsg');
+  const lines = csv.trim().split('\r\n');
+  assert.match(lines[0], /^Date,Trips,Earnings/);
+  assert.equal(lines[1], '2026-03-10,10,100.00,1000,1100,100.0,06:00,10:30,4.50,Rideshare passenger service,"Local, downtown",0.725,72.50,"Said ""busy""",logged in app');
+  assert.equal(lines.at(-1), 'TOTAL,22,250.00,,,300.0,,,,,,,224.50,,');
+
+  await app.click('exportExpenses'); await sleep(40);
+  [name, , csv] = app.calls.saveText.at(-1);
+  assert.equal(name, 'UberDashboard_2026_Expenses.csv');
+  assert.match(csv, /2026-05-01,Phone \/ Data,,80\.00,50,40\.00,,R1,no,no,/);
+  assert.match(csv, /2026-06-01,Fuel,,40\.00,100,40\.00,,,yes,yes,/);
+
+  await app.click('exportTaxSummary'); await sleep(40);
+  [name, , csv] = app.calls.saveText.at(-1);
+  assert.equal(name, 'UberDashboard_2026_Tax_Summary.csv');
+  assert.match(csv, /Gross rideshare \/ delivery earnings \(\$\),250\.00/);
+  assert.match(csv, /Standard mileage deduction estimate \(\$\),224\.50/);
+  assert.match(csv, /Business-use %,10\.0%/);
+  assert.match(csv, /Non-vehicle expenses \(\$\) - can add to standard mileage,40\.00/);
+  assert.deepEqual(app.errors, []);
+  app.close();
+});
