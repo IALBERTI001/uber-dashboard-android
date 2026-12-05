@@ -41,7 +41,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}.wrap{max-width:
 .inline-kpi{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.inline-kpi strong{font-size:34px;line-height:1;font-weight:950}.inline-kpi span{color:var(--muted);font-size:13px}.divider{height:1px;background:#18304e;margin:15px 0}
 #backfill .card:first-child{border-color:#235996}#backfill .card:nth-child(2){border-color:#2f6e3d}
 .shift-card{border-color:#245994}.shift-card.driving{border-color:#2f8f52;box-shadow:0 0 0 1px rgba(56,210,111,.25),var(--shadow)}.shift-btn{width:100%;min-height:64px;font-size:20px;letter-spacing:.04em;margin-top:12px}.shift-btn.go{background:linear-gradient(180deg,#2fbf66,#1c9a4c);box-shadow:0 11px 25px rgba(56,210,111,.22)}.shift-btn.stop{border:0;color:white;background:linear-gradient(180deg,#ff5b6b,#d63848);box-shadow:0 11px 25px rgba(255,102,117,.2)}.shift-odo{max-width:320px}.shift-dot{width:16px;height:16px;border-radius:50%;margin-top:6px;flex:none}.shift-dot.idle{background:#4b5f7a}.shift-dot.live{background:var(--green);box-shadow:0 0 0 6px rgba(56,210,111,.18)}.shift-dot.done{background:var(--blue2)}.bubble-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid #18304e}.bubble-row .btn{min-height:44px;white-space:nowrap}.bubble-row .btn.on{background:#103420;border-color:#275f3c;color:#9df4bb}.bubble-row .btn.need{background:#32141b;border-color:#702837;color:#ffc4cb}
-details>summary{list-style:none;cursor:pointer;display:grid;gap:4px}details>summary::-webkit-details-marker{display:none}details>summary::after{content:"Show";justify-self:start;margin-top:8px;font-size:12px;font-weight:900;color:var(--blue2)}details[open]>summary::after{content:"Hide"}details[open]>summary{margin-bottom:15px}
+details>summary{list-style:none;cursor:pointer;display:grid;gap:4px}details>summary::-webkit-details-marker{display:none}details>summary::after{content:"Show ▾";justify-self:start;margin-top:10px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:900;color:#fff;background:linear-gradient(180deg,#318cff,#176fdb);box-shadow:0 6px 16px rgba(47,135,255,.25)}details[open]>summary::after{content:"Hide ▴"}.details-card{border-color:#2f87ff;box-shadow:0 0 0 1px rgba(47,135,255,.25),var(--shadow)}.details-card .eyebrow{color:#ffc46d}details[open]>summary{margin-bottom:15px}
 @media(max-width:600px){
  .feature-strip{display:none}
  .app-head{padding:2px 0 6px}.brandmark{width:46px;height:46px;border-radius:13px}.brandmark svg{width:40px;height:40px}.brand{gap:10px}.brand-copy h1{font-size:22px;letter-spacing:.02em}.brand-copy .eyebrow{display:none}.brand-copy .sub{font-size:13px;margin-top:1px}
@@ -145,9 +145,9 @@ details>summary{list-style:none;cursor:pointer;display:grid;gap:4px}details>summ
     <button id="bubbleToggle" class="btn secondary">Turn on</button>
    </div>
   </div>
-  <div class="card s12">
+  <div class="card s12 details-card">
    <details id="recordDetails">
-    <summary><span class="eyebrow">Daily record</span><span class="section-title">Edit today's details</span><span class="section-copy">Odometer, times, goal, business purpose and notes. Optional: Start Shift and End Shift fill these in for you.</span></summary>
+    <summary><span class="eyebrow">Daily goal &amp; record</span><span class="section-title">Change today's goal &amp; details</span><span class="section-copy">Goal (trips or earnings), odometer, times, business purpose and notes.</span></summary>
    <div class="form">
     <label>Goal Type<select id="goalType"><option value="trips">Trips</option><option value="money">Earnings</option></select></label>
     <label>Goal Target<input id="goalTarget" type="number" min="0" value="20"></label>
